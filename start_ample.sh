@@ -11,5 +11,5 @@ if ! mariadb-admin --socket=/tmp/mysql.sock ping >/dev/null 2>&1; then
     --log-error=/srv/mysqld.err --default-time-zone=-04:00 &
   i=0; until mariadb-admin --socket=/tmp/mysql.sock ping >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 120 ] && break; sleep 0.25; done
 fi
-export PHP_CLI_SERVER_WORKERS=4
-exec php -c /srv/dm/php_ample.ini -S 0.0.0.0:${PORT:-8080} -t "$APP" /srv/dm/router.php
+export PHP_INI_SCAN_DIR=":/srv/dm/conf.d"
+exec frankenphp run --config /srv/dm/Caddyfile --adapter caddyfile

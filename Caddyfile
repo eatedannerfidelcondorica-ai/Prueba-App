@@ -1,0 +1,12 @@
+{
+	frankenphp
+	auto_https off
+	admin off
+}
+
+:{$PORT:8080} {
+	root * /srv/dm/vet_v1
+	@bloqueado path_regexp bloqueo ^/(db|cron|config|modelos|controladores|lib|tests)(/|$)|^/vistas/.*\.php$|\.(sql|md|sh)$|^/instalar\.php$
+	respond @bloqueado "Acceso denegado" 403
+	php_server
+}
