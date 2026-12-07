@@ -105,6 +105,15 @@ class RespuestaWhatsApp extends Modelo {
 
         // 2) Texto escrito (por si responde sin tocar los botones)
         $t = self::norm($texto);
+        // Twilio: el propietario responde con el número de la opción que se le envió
+        if ($idBoton === '' && preg_match('/^\d{1,2}$/', $t)) {
+            $op = $this->uno("SELECT opciones, actualizado FROM whatsapp_opciones_texto WHERE telefono = ?", [$tel]);
+            $lista = $op && strtotime($op['actualizado']) > time() - 86400 ? (json_decode((string)$op['opciones'], true) ?: []) : [];
+            if (isset($lista[(int)$t - 1])) {
+                $this->ejecutar("DELETE FROM whatsapp_opciones_texto WHERE telefono = ?", [$tel]);
+                return $this->procesar($tel, (string)$lista[(int)$t - 1], $texto);
+            }
+        }
         $f = $this->flujo($tel);
         if ($f && $f['paso'] === 'reprogramar' && preg_match('/^\d{1,2}$/', $t) && isset($f['opciones'][(int)$t - 1])) {
             return $this->elegirHorario($this->citaDelPropietario((int)$f['id_cita'], (int)$prop['id_propietario']), $f['opciones'][(int)$t - 1], $tel, $nombre);

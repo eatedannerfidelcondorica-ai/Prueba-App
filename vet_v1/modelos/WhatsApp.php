@@ -14,9 +14,15 @@ class WhatsApp extends Modelo {
         $this->cfg = new Configuracion();
     }
 
+    // Proveedor de WhatsApp: 'meta' (WhatsApp Cloud API) o 'twilio' (Twilio WhatsApp)
+    public function proveedor(): string {
+        return $this->cfg->obtener('wa_proveedor', 'meta') === 'twilio' ? 'twilio' : 'meta';
+    }
+
     public function modoReal(): bool {
-        return $this->cfg->obtener('wa_modo', 'simulacion') === 'real'
-            && $this->cfg->obtener('wa_token') !== '' && $this->cfg->obtener('wa_phone_id') !== '';
+        if ($this->cfg->obtener('wa_modo', 'simulacion') !== 'real') return false;
+        if ($this->proveedor() === 'twilio') return $this->cfg->obtener('tw_account_sid') !== '' && $this->cfg->obtener('tw_auth_token') !== '';
+        return $this->cfg->obtener('wa_token') !== '' && $this->cfg->obtener('wa_phone_id') !== '';
     }
 
     // 71234567 -> 59171234567 (formato internacional sin "+")
@@ -53,6 +59,52 @@ class WhatsApp extends Modelo {
         if ((string)$code === '131030') $msg .= ' (El número no está en la lista de destinatarios de prueba de Meta.)';
         if ((string)$code === '190') $msg .= ' (El token venció: genere uno nuevo en Meta.)';
         return ['ok' => false, 'error' => trim($code . ' ' . $msg), 'raw' => $cuerpo];
+    }
+
+    // ---------- Twilio ----------
+    private function llamarTwilio(string $to, string $texto): array {
+        if (!function_exists('curl_init')) return ['ok' => false, 'error' => 'La extensión cURL de PHP no está habilitada.'];
+        $sid = $this->cfg->obtener('tw_account_sid');
+        $desde = $this->cfg->obtener('tw_numero', 'whatsapp:+14155238886');
+        if (strpos($desde, 'whatsapp:') !== 0) $desde = 'whatsapp:' . (strpos($desde, '+') === 0 ? $desde : '+' . preg_replace('/\D+/', '', $desde));
+        $ch = curl_init('https://api.twilio.com/2010-04-01/Accounts/' . rawurlencode($sid) . '/Messages.json');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_USERPWD => $sid . ':' . $this->cfg->obtener('tw_auth_token'),
+            CURLOPT_POSTFIELDS => http_build_query(['From' => $desde, 'To' => 'whatsapp:+' . $to, 'Body' => mb_substr($texto, 0, 1600, 'UTF-8')]),
+        ]);
+        $cuerpo = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errCurl = curl_error($ch);
+        curl_close($ch);
+        if ($cuerpo === false) return ['ok' => false, 'error' => 'Sin conexión con Twilio: ' . $errCurl];
+        $json = json_decode((string)$cuerpo, true) ?: [];
+        if ($http >= 200 && $http < 300 && !empty($json['sid'])) return ['ok' => true, 'wamid' => $json['sid'], 'raw' => $cuerpo];
+        $msg = trim(($json['code'] ?? '') . ' ' . ($json['message'] ?? ('HTTP ' . $http)));
+        if ((string)($json['code'] ?? '') === '63015') $msg .= ' (El celular debe unirse primero al Sandbox de Twilio enviando el mensaje "join ...".)';
+        if ((string)($json['code'] ?? '') === '20003') $msg .= ' (Account SID o Auth Token incorrectos.)';
+        return ['ok' => false, 'error' => $msg, 'raw' => $cuerpo];
+    }
+
+    // Con Twilio no hay botones: se envían las opciones numeradas y se recuerda a qué acción corresponde cada número
+    public static function opcionesNumeradas(?array $i): string {
+        if (!$i) return '';
+        $num = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+        if (($i['tipo'] ?? '') === 'lista') {
+            $l = [];
+            foreach (array_values($i['filas']) as $n => $f) $l[] = $num[$n] . ' ' . $f[1] . (!empty($f[2]) ? ' — ' . $f[2] : '');
+            return "\n\n" . implode("\n", $l) . "\n\n✍️ Responda solo con el número del horario.";
+        }
+        $l = [];
+        foreach (array_values($i['botones']) as $n => $b) $l[] = $num[$n] . ' ' . $b[1];
+        return "\n\n" . implode("\n", $l) . "\n\n✍️ Responda solo con el número.";
+    }
+
+    private function guardarOpcionesTexto(string $tel, ?array $i): void {
+        if (!$i) return;
+        $ids = array_map(static fn($x) => $x[0], array_values(($i['tipo'] ?? '') === 'lista' ? $i['filas'] : $i['botones']));
+        $this->ejecutar("INSERT INTO whatsapp_opciones_texto (telefono, opciones) VALUES (?, ?) ON DUPLICATE KEY UPDATE opciones = VALUES(opciones), actualizado = CURRENT_TIMESTAMP",
+            [$tel, json_encode($ids)]);
     }
 
     public function payloadTexto(string $to, string $texto): array {
@@ -110,12 +162,24 @@ class WhatsApp extends Modelo {
             return ['estado' => 'Duplicado', 'detalle' => 'Ya se había enviado este aviso.'];
         }
         $real = $this->modoReal();
+        $twilio = $this->proveedor() === 'twilio';
+        if ($twilio && $interactivo) $texto = str_replace(['Toque *Ver horarios* y elija', 'Toque *'], ['Elija', 'Responda *'], $texto);
         $this->ejecutar("INSERT INTO notificaciones_whatsapp (id_cita, id_mascota, telefono, tipo, mensaje, estado, modo, clave_unica) VALUES (?,?,?,?,?, 'Pendiente', ?, ?)",
-            [$ctx['id_cita'] ?? null, $ctx['id_mascota'] ?? null, $to, $tipo, $texto . self::textoOpciones($interactivo), $real ? 'real' : 'simulacion', $clave]);
+            [$ctx['id_cita'] ?? null, $ctx['id_mascota'] ?? null, $to, $tipo, $texto . ($twilio ? self::opcionesNumeradas($interactivo) : self::textoOpciones($interactivo)), $real ? 'real' : 'simulacion', $clave]);
+        if ($twilio) $this->guardarOpcionesTexto($to, $interactivo);
         $id = (int)$this->db->lastInsertId();
         if (!$real) {
             $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Simulado', fecha_envio = NOW(), respuesta = 'Modo simulación: configure WhatsApp Cloud API en Integraciones para enviar de verdad.' WHERE id_notificacion = ?", [$id]);
             return ['estado' => 'Simulado', 'detalle' => 'Mensaje registrado en modo simulación.', 'id' => $id];
+        }
+        if ($this->proveedor() === 'twilio') {
+            $r = $this->llamarTwilio($to, $texto . self::opcionesNumeradas($interactivo));
+            if ($r['ok']) {
+                $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Enviado', wamid = ?, fecha_envio = NOW(), respuesta = ? WHERE id_notificacion = ?", [$r['wamid'], 'Twilio WhatsApp' . ($interactivo ? ' (opciones numeradas)' : ''), $id]);
+                return ['estado' => 'Enviado', 'detalle' => 'Mensaje enviado por WhatsApp (Twilio).', 'id' => $id];
+            }
+            $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Error', respuesta = ? WHERE id_notificacion = ?", [$r['error'], $id]);
+            return ['estado' => 'Error', 'detalle' => $r['error'], 'id' => $id];
         }
         $usarPlantilla = $plantilla && $this->cfg->obtener('wa_usar_plantillas', '0') === '1';
         if ($usarPlantilla) $payload = $this->payloadPlantilla($to, $plantilla['nombre'], $plantilla['parametros'], $plantilla['botones'] ?? []);
@@ -133,7 +197,7 @@ class WhatsApp extends Modelo {
     // Respuesta automática al propietario (dentro de la ventana de 24 h abierta por su mensaje)
     public function responder(string $tel, string $texto, ?array $interactivo = null, array $ctx = []): array {
         $r = $this->enviar($tel, 'Respuesta al propietario', $texto, $ctx, null, $interactivo);
-        if ($r['estado'] !== 'Error') $this->registrarSaliente($tel, $texto . self::textoOpciones($interactivo));
+        if ($r['estado'] !== 'Error') $this->registrarSaliente($tel, $texto . ($this->proveedor() === 'twilio' ? self::opcionesNumeradas($interactivo) : self::textoOpciones($interactivo)));
         return $r;
     }
 

@@ -15,10 +15,10 @@ require_once __DIR__ . '/../modelos/Consulta.php';
 class IntegracionControlador extends Controlador {
 
     // ================= CONFIGURACIÓN (solo Administrador) =================
-    private const CLAVES = ['wa_modo', 'wa_token', 'wa_phone_id', 'wa_api_version', 'wa_verify_token', 'wa_app_secret', 'wa_prefijo_pais',
+    private const CLAVES = ['wa_proveedor', 'tw_account_sid', 'tw_auth_token', 'tw_numero', 'wa_modo', 'wa_token', 'wa_phone_id', 'wa_api_version', 'wa_verify_token', 'wa_app_secret', 'wa_prefijo_pais',
         'wa_usar_plantillas', 'wa_plantilla_confirmacion', 'wa_plantilla_recordatorio', 'wa_idioma_plantilla',
         'gemini_api_key', 'gemini_modelo', 'clinica_telefono', 'clinica_direccion', 'clinica_horario'];
-    private const SECRETAS = ['wa_token', 'wa_app_secret', 'gemini_api_key'];
+    private const SECRETAS = ['wa_token', 'wa_app_secret', 'gemini_api_key', 'tw_auth_token'];
 
     public function integraciones(): void {
         $cfg = new Configuracion();
@@ -28,6 +28,7 @@ class IntegracionControlador extends Controlador {
                 $v = post($k);
                 if (in_array($k, self::SECRETAS, true) && $v === '') continue; // vacío = conservar el valor guardado
                 if ($k === 'wa_modo' && !in_array($v, ['simulacion', 'real'], true)) $v = 'simulacion';
+                if ($k === 'wa_proveedor' && !in_array($v, ['meta', 'twilio'], true)) $v = 'meta';
                 $cfg->guardar($k, $v);
             }
             foreach (self::SECRETAS as $k) if (isset($_POST['borrar_' . $k])) $cfg->guardar($k, '');

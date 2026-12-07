@@ -1666,7 +1666,11 @@ INSERT IGNORE INTO configuracion (clave, valor, descripcion) VALUES
 ('clinica_telefono', '2-2845566', 'Teléfono de la clínica'),
 ('clinica_direccion', 'Av. Juan Pablo II #1234, Zona 16 de Julio, El Alto', 'Dirección de la clínica'),
 ('clinica_horario', 'Lunes a sábado de 08:00 a 19:00', 'Horario de atención'),
-('cron_ultima_ejecucion', NULL, 'Última ejecución automática de recordatorios');
+('cron_ultima_ejecucion', NULL, 'Última ejecución automática de recordatorios'),
+('wa_proveedor', 'meta', 'meta = WhatsApp Cloud API; twilio = Twilio WhatsApp'),
+('tw_account_sid', '', 'Account SID de Twilio'),
+('tw_auth_token', '', 'Auth Token de Twilio'),
+('tw_numero', 'whatsapp:+14155238886', 'Número de WhatsApp de Twilio (Sandbox: whatsapp:+14155238886)');
 
 -- Mensajes de WhatsApp enviados por el sistema (avisos y respuestas)
 CREATE TABLE IF NOT EXISTS notificaciones_whatsapp (
@@ -1774,6 +1778,13 @@ CREATE TABLE IF NOT EXISTS whatsapp_flujos (
     opciones TEXT NULL,
     actualizado TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (id_cita) REFERENCES citas(id_cita) ON DELETE CASCADE
+);
+
+-- Opciones numeradas enviadas por Twilio (el propietario responde 1, 2, 3...)
+CREATE TABLE IF NOT EXISTS whatsapp_opciones_texto (
+    telefono VARCHAR(20) PRIMARY KEY,
+    opciones TEXT NOT NULL,
+    actualizado TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
 -- Avisos que aparecen en la campanita del sistema

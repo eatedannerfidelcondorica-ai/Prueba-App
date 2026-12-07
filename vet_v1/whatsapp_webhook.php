@@ -26,6 +26,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     exit;
 }
 
+// Twilio WhatsApp: llega como formulario (From=whatsapp:+591..., Body=texto)
+if (isset($_POST['From']) && strpos((string)$_POST['From'], 'whatsapp:') === 0) {
+    $db = Database::getInstance()->getConnection();
+    $sidMsg = (string)($_POST['MessageSid'] ?? '');
+    $dup = $db->prepare("SELECT COUNT(*) FROM whatsapp_mensajes WHERE wamid = ?");
+    $dup->execute([$sidMsg]);
+    header('Content-Type: text/xml; charset=utf-8');
+    if ($sidMsg && $dup->fetchColumn()) { echo '<Response></Response>'; exit; }
+    $tel = preg_replace('/\D+/', '', (string)$_POST['From']);
+    $texto = trim((string)($_POST['Body'] ?? ''));
+    $db->prepare("INSERT INTO whatsapp_mensajes (telefono, direccion, tipo, contenido, media_ruta, canal, wamid) VALUES (?, 'Entrante', 'texto', ?, NULL, 'WhatsApp', ?)")
+       ->execute([$tel, $texto, $sidMsg ?: null]);
+    try { (new RespuestaWhatsApp())->procesar($tel, '', $texto); } catch (Throwable $e) { error_log('Webhook Twilio: ' . $e->getMessage()); }
+    echo '<Response></Response>';
+    exit;
+}
+
 $cuerpo = file_get_contents('php://input');
 // Validación opcional de la firma de Meta
 $secreto = $cfg->obtener('wa_app_secret');

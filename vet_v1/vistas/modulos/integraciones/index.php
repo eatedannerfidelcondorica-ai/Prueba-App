@@ -17,7 +17,23 @@ $secreto = static function ($k) use ($v) {
     <div class="row g-4">
         <div class="col-xl-7">
             <section class="card card-custom form-card h-100">
-                <div class="form-section-title"><i class="fab fa-whatsapp"></i> WhatsApp Cloud API (Meta)</div>
+                <div class="form-section-title"><i class="fab fa-whatsapp"></i> WhatsApp</div>
+                <div class="mb-3"><label for="wa_proveedor">Proveedor de WhatsApp</label>
+                    <select id="wa_proveedor" name="wa_proveedor" class="form-select">
+                        <option value="meta" <?= ($v['wa_proveedor'] ?? 'meta') !== 'twilio' ? 'selected' : '' ?>>Meta · WhatsApp Cloud API (botones interactivos)</option>
+                        <option value="twilio" <?= ($v['wa_proveedor'] ?? '') === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp (opciones numeradas)</option>
+                    </select></div>
+                <div class="border rounded p-3 mb-3 bg-light">
+                    <div class="fw-semibold mb-2"><i class="fas fa-comment-dots"></i> Twilio</div>
+                    <div class="row">
+                        <div class="col-md-6 mb-2"><label for="tw_account_sid">Account SID</label><input id="tw_account_sid" name="tw_account_sid" class="form-control" value="<?= $val('tw_account_sid') ?>" placeholder="AC…"></div>
+                        <div class="col-md-6 mb-2"><label for="tw_numero">Número de WhatsApp de Twilio</label><input id="tw_numero" name="tw_numero" class="form-control" value="<?= $val('tw_numero', 'whatsapp:+14155238886') ?>"></div>
+                    </div>
+                    <div class="mb-2"><label for="tw_auth_token">Auth Token <?= $secreto('tw_auth_token') ?></label><input id="tw_auth_token" name="tw_auth_token" type="password" class="form-control" autocomplete="off" placeholder="Pegue el Auth Token (vacío = conservar el actual)">
+                        <?php if (!empty($v['tw_auth_token'])): ?><div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="borrar_tw_auth_token" id="b3"><label class="form-check-label small" for="b3">Borrar Auth Token guardado</label></div><?php endif; ?></div>
+                    <small class="text-muted">En Twilio → Messaging → Try it out → Send a WhatsApp message → Sandbox settings, ponga en <em>When a message comes in</em>: <code><?= e($webhook) ?></code> (método POST).</small>
+                </div>
+                <div class="fw-semibold mb-2"><i class="fab fa-facebook"></i> Meta · WhatsApp Cloud API</div>
                 <div class="row">
                     <div class="col-md-6 mb-3"><label for="wa_modo">Modo de envío</label>
                         <select id="wa_modo" name="wa_modo" class="form-select">
