@@ -16,6 +16,34 @@ En *Integraciones* debe aparecer **cURL OK · GD OK**.
 
 ---
 
+## 0. Opción rápida y gratis: bot propio vinculado por QR (la que usamos en la defensa)
+
+Meta no nos dejó registrar el número de prueba y Twilio no da cuentas de prueba en Bolivia, por eso el proyecto incluye un bot propio en la carpeta `wa-bot/` (Node.js 22 + Baileys). Se vincula igual que WhatsApp Web.
+
+1. Instalar Node.js 22 o superior. En la carpeta `wa-bot` ejecutar `npm install`.
+2. Iniciar el bot con estas variables:
+   - `BOT_SECRET`: una clave larga inventada por ustedes.
+   - `WEBHOOK_URL`: la dirección pública de `whatsapp_webhook.php`.
+   - `PORT`: el puerto, por defecto 3000.
+
+   Ejemplo: `BOT_SECRET=miClaveLarga WEBHOOK_URL=https://.../whatsapp_webhook.php node index.js`
+3. En el sistema, ir a **Integraciones** y completar:
+   - Proveedor: **Bot propio vinculado por QR**.
+   - URL del bot (por ejemplo `http://localhost:3000`) y la misma clave.
+   - Modo: **Real**.
+   - Clic en **Guardar**.
+4. Clic en **Vincular WhatsApp (ver QR / estado)**. En el celular de la clínica abrir WhatsApp → ⋮ → **Dispositivos vinculados** → **Vincular un dispositivo** y escanear el código.
+5. Cuando la página diga "WhatsApp conectado", los avisos salen de verdad. El propietario responde con el número de la opción y el chatbot le contesta.
+
+**Mensajes que entiende el chatbot:** *hola*, *cita*, *1 / 2 / 3* (confirmar, cancelar, reprogramar), *horario*, *dirección* y síntomas de la mascota. Por ejemplo, ante *mi perro vomita y no come* responde con una orientación y el nivel de urgencia.
+
+**Notas:**
+- Solo se atienden los chats de propietarios registrados; los demás contactos del número no reciben respuestas automáticas.
+- Para probar con un solo celular, escriba en el chat **"Tú"** (mensajes a uno mismo).
+- Es una solución para demostración: WhatsApp no la reconoce como canal oficial. Para el uso diario se recomienda la Cloud API de Meta (punto 1).
+
+**Versión publicada:** https://datamaster-veterinaria.vercel.app (usuario `admin`, contraseña `admin123`).
+
 ## 1. WhatsApp Cloud API (Meta) — gratis para pruebas
 
 1. Entrar a **https://developers.facebook.com** con una cuenta de Facebook → *Mis apps* → **Crear app**.
