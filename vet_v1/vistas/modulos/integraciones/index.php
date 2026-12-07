@@ -22,8 +22,18 @@ $secreto = static function ($k) use ($v) {
                     <select id="wa_proveedor" name="wa_proveedor" class="form-select">
                         <option value="meta" <?= !in_array($v['wa_proveedor'] ?? 'meta', ['twilio', 'callmebot'], true) ? 'selected' : '' ?>>Meta · WhatsApp Cloud API (botones interactivos)</option>
                         <option value="twilio" <?= ($v['wa_proveedor'] ?? '') === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp (opciones numeradas)</option>
+                        <option value="bot" <?= ($v['wa_proveedor'] ?? '') === 'bot' ? 'selected' : '' ?>>Bot propio vinculado por QR (envía y recibe, gratis)</option>
                         <option value="callmebot" <?= ($v['wa_proveedor'] ?? '') === 'callmebot' ? 'selected' : '' ?>>CallMeBot (gratis, solo al celular que activó el apikey)</option>
                     </select></div>
+                <div class="border rounded p-3 mb-3 bg-light">
+                    <div class="fw-semibold mb-2"><i class="fas fa-qrcode"></i> Bot propio (QR)</div>
+                    <div class="row">
+                        <div class="col-md-6 mb-2"><label for="bot_url">URL del bot</label><input id="bot_url" name="bot_url" class="form-control" value="<?= $val('bot_url') ?>" placeholder="https://…ample.run"></div>
+                        <div class="col-md-6 mb-2"><label for="bot_secret">Clave del bot <?= $secreto('bot_secret') ?></label><input id="bot_secret" name="bot_secret" type="password" class="form-control" autocomplete="off" placeholder="Vacío = conservar la actual"></div>
+                    </div>
+                    <?php if (!empty($v['bot_url']) && !empty($v['bot_secret'])): ?><a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="<?= e(rtrim($v['bot_url'], '/') . '/?k=' . rawurlencode($v['bot_secret'])) ?>"><i class="fas fa-qrcode"></i> Vincular WhatsApp (ver QR / estado)</a><?php endif; ?>
+                    <small class="d-block text-muted mt-1">Se vincula como en WhatsApp Web: WhatsApp → Dispositivos vinculados → Vincular un dispositivo. Envía los avisos y recibe las respuestas de los propietarios.</small>
+                </div>
                 <div class="border rounded p-3 mb-3 bg-light">
                     <div class="fw-semibold mb-2"><i class="fas fa-bell"></i> CallMeBot</div>
                     <div class="mb-2"><label for="cmb_apikey">Apikey de CallMeBot <?= $secreto('cmb_apikey') ?></label><input id="cmb_apikey" name="cmb_apikey" type="password" class="form-control" autocomplete="off" placeholder="Pegue el apikey (vacío = conservar el actual)">

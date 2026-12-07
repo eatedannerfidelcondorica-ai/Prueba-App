@@ -129,7 +129,11 @@ class RespuestaWhatsApp extends Modelo {
         if ($c && preg_match('/^(cancel|anul|no podre|no puedo|2$)/', $t)) return $this->accion('CANC', $c, $tel, $nombre);
         if ($c && preg_match('/^(reprogram|cambiar|otro dia|otra hora|otro horario|mover|3$)/', $t)) return $this->accion('REPR', $c, $tel, $nombre);
 
-        // 3) Cualquier otro mensaje: se avisa a recepción y se ofrecen los botones de su próxima cita
+        // 3) Chatbot: preguntas frecuentes y orientación por síntomas
+        $bot = $this->chatbot($t, $texto, $prop, $tel, $nombre, $c);
+        if ($bot !== null) return $bot;
+
+        // 4) Cualquier otro mensaje: se avisa a recepción y se ofrecen los botones de su próxima cita
         $this->avisos->crear('Mensaje', 'Mensaje de ' . $prop['nombre'] . ' ' . $prop['apellido'], $texto, $c['id_cita'] ?? null);
         if ($c) {
             $this->wa->responder($tel, "🐾 *Clínica Veterinaria Mundo Animal*\n\nHola {$nombre} 👋 Su próxima cita es la de *{$c['mascota']}* el *" . self::fechaLarga($c['fecha_cita'])
@@ -138,6 +142,46 @@ class RespuestaWhatsApp extends Modelo {
             $this->wa->responder($tel, "🐾 *Clínica Veterinaria Mundo Animal*\n\nHola {$nombre} 👋 No tiene citas pendientes. Recepción leerá su mensaje y le responderá pronto. Para agendar llámenos al {$clinicaTel}.");
         }
         return 'mensaje';
+    }
+
+    // Respuestas automáticas a preguntas frecuentes y a mensajes que describen síntomas de la mascota
+    private function chatbot(string $t, string $texto, array $prop, string $tel, string $nombre, $c): ?string {
+        $cab = "🐾 *Clínica Veterinaria Mundo Animal*\n\n";
+        if (preg_match('/^(hola|buenas|buenos dias|buenas tardes|buenas noches|menu|ayuda)\b/', $t) && mb_strlen($t) < 25) {
+            $this->wa->responder($tel, $cab . "Hola {$nombre} 👋 Soy el asistente de la clínica. Puede escribirme:\n\n• *cita* → ver su próxima cita\n• *horario* → horario de atención\n• *dirección* → cómo llegar\n• Lo que le pasa a su mascota (ej. _mi perro vomita y no come_) → le doy una orientación\n\nSi es una emergencia, venga directo a la clínica.");
+            return 'menu';
+        }
+        if (preg_match('/horario|atienden|abren|cierran|que hora/', $t)) {
+            $this->wa->responder($tel, $cab . '🕘 Atendemos: *' . $this->cfg->obtener('clinica_horario', 'Lunes a sábado de 08:00 a 19:00') . '*.');
+            return 'horario';
+        }
+        if (preg_match('/direccion|donde (estan|queda|se encuentran)|ubicacion|como llego/', $t)) {
+            $this->wa->responder($tel, $cab . '📍 ' . ($this->cfg->obtener('clinica_direccion') ?: 'Consulte la dirección en recepción') . "\n📞 " . $this->cfg->obtener('clinica_telefono'));
+            return 'direccion';
+        }
+        if (preg_match('/^(mi )?cita|proxima cita|cuando es/', $t)) {
+            if ($c) $this->wa->responder($tel, $cab . "Su próxima cita es la de *{$c['mascota']}* el *" . self::fechaLarga($c['fecha_cita']) . '*.', WhatsApp::botonesCita((int)$c['id_cita'], 'Recordatorio de cita'), ['id_cita' => $c['id_cita']]);
+            else $this->wa->responder($tel, $cab . 'No tiene citas pendientes. Para agendar llámenos al ' . $this->cfg->obtener('clinica_telefono') . '.');
+            return 'cita';
+        }
+        $sintomas = '/vomit|diarrea|no come|no quiere comer|fiebre|tos|estornud|cojea|herid|sangr|picaz|rasca|decaid|triste|convulsi|respira|orina|caca|heces|ojo|oreja|piel|pelo|se cayo|atropell|envenen|hinchad|dolor|llora|tiembla/';
+        if (mb_strlen($t) >= 12 && preg_match($sintomas, $t)) {
+            require_once __DIR__ . '/AsistenteIA.php';
+            $mascota = $this->uno("SELECT nombre, especie, raza FROM mascotas WHERE id_propietario = ? ORDER BY id_mascota LIMIT 1", [$prop['id_propietario']]) ?: [];
+            try { $r = (new AsistenteIA())->analizar($texto, $mascota, null, 'propietario'); } catch (Throwable $e) { return null; }
+            $icono = ['Emergencia' => '🔴', 'Alta' => '🟠', 'Media' => '🟡', 'Baja' => '🟢'][$r['urgencia']] ?? '🟡';
+            $msg = $cab . "Gracias por escribirnos, {$nombre}. Esto es una *orientación* automática, no reemplaza la consulta:\n\n" . $icono . ' Urgencia estimada: *' . $r['urgencia'] . "*\n";
+            if ($r['resumen'] !== '') $msg .= "\n" . $r['resumen'] . "\n";
+            if ($r['cuidados_en_casa']) $msg .= "\n*Mientras tanto:*\n• " . implode("\n• ", array_slice($r['cuidados_en_casa'], 0, 3)) . "\n";
+            if ($r['signos_de_alarma']) $msg .= "\n*Venga de inmediato si:*\n• " . implode("\n• ", array_slice($r['signos_de_alarma'], 0, 3)) . "\n";
+            $msg .= in_array($r['urgencia'], ['Emergencia', 'Alta'], true)
+                ? "\n⚠️ Le recomendamos traerlo *hoy mismo*. Llámenos al " . $this->cfg->obtener('clinica_telefono') . '.'
+                : "\nSi quiere, agende una consulta llamando al " . $this->cfg->obtener('clinica_telefono') . '.';
+            $this->wa->responder($tel, $msg);
+            $this->avisos->crear('Mensaje', 'Consulta por síntomas de ' . $prop['nombre'] . ' ' . $prop['apellido'] . ' (urgencia ' . $r['urgencia'] . ')', $texto, $c['id_cita'] ?? null);
+            return 'orientacion';
+        }
+        return null;
     }
 
     private function accion(string $acc, $c, string $tel, string $nombre): string {

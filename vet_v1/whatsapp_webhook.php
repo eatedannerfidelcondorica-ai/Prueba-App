@@ -30,6 +30,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 if (isset($_POST['From']) && strpos((string)$_POST['From'], 'whatsapp:') === 0) {
     $db = Database::getInstance()->getConnection();
     $sidMsg = (string)($_POST['MessageSid'] ?? '');
+    // Mensajes del bot propio (QR): solo se aceptan con la clave compartida
+    if (strpos($sidMsg, 'bot-') === 0) {
+        $claveBot = (new Configuracion())->obtener('bot_secret');
+        if ($claveBot === '' || !hash_equals($claveBot, (string)($_SERVER['HTTP_X_BOT_KEY'] ?? ''))) { http_response_code(403); echo 'Clave del bot incorrecta'; exit; }
+    }
     $dup = $db->prepare("SELECT COUNT(*) FROM whatsapp_mensajes WHERE wamid = ?");
     $dup->execute([$sidMsg]);
     header('Content-Type: text/xml; charset=utf-8');

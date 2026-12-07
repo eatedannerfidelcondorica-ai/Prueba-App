@@ -17,13 +17,14 @@ class WhatsApp extends Modelo {
     // Proveedor de WhatsApp: 'meta' (WhatsApp Cloud API) o 'twilio' (Twilio WhatsApp)
     public function proveedor(): string {
         $p = $this->cfg->obtener('wa_proveedor', 'meta');
-        return in_array($p, ['twilio', 'callmebot'], true) ? $p : 'meta';
+        return in_array($p, ['twilio', 'callmebot', 'bot'], true) ? $p : 'meta';
     }
 
     public function modoReal(): bool {
         if ($this->cfg->obtener('wa_modo', 'simulacion') !== 'real') return false;
         if ($this->proveedor() === 'twilio') return $this->cfg->obtener('tw_account_sid') !== '' && $this->cfg->obtener('tw_auth_token') !== '';
         if ($this->proveedor() === 'callmebot') return $this->cfg->obtener('cmb_apikey') !== '';
+        if ($this->proveedor() === 'bot') return $this->cfg->obtener('bot_url') !== '' && $this->cfg->obtener('bot_secret') !== '';
         return $this->cfg->obtener('wa_token') !== '' && $this->cfg->obtener('wa_phone_id') !== '';
     }
 
@@ -86,6 +87,25 @@ class WhatsApp extends Modelo {
         if ((string)($json['code'] ?? '') === '63015') $msg .= ' (El celular debe unirse primero al Sandbox de Twilio enviando el mensaje "join ...".)';
         if ((string)($json['code'] ?? '') === '20003') $msg .= ' (Account SID o Auth Token incorrectos.)';
         return ['ok' => false, 'error' => $msg, 'raw' => $cuerpo];
+    }
+
+    // ---------- Bot propio vinculado por QR (servicio Node + Baileys) ----------
+    public function llamarBot(string $to, string $texto): array {
+        if (!function_exists('curl_init')) return ['ok' => false, 'error' => 'La extensión cURL de PHP no está habilitada.'];
+        $ch = curl_init(rtrim($this->cfg->obtener('bot_url'), '/') . '/send');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 45, CURLOPT_CONNECTTIMEOUT => 20,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $this->cfg->obtener('bot_secret')],
+            CURLOPT_POSTFIELDS => json_encode(['to' => $to, 'text' => $texto], JSON_UNESCAPED_UNICODE),
+        ]);
+        $cuerpo = curl_exec($ch);
+        $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errCurl = curl_error($ch);
+        curl_close($ch);
+        if ($cuerpo === false) return ['ok' => false, 'error' => 'Sin conexión con el bot de WhatsApp: ' . $errCurl];
+        $json = json_decode((string)$cuerpo, true) ?: [];
+        if ($http === 200 && !empty($json['ok'])) return ['ok' => true, 'wamid' => $json['id'] ?? ('bot-' . date('YmdHis')), 'raw' => $cuerpo];
+        return ['ok' => false, 'error' => 'Bot de WhatsApp: ' . ($json['error'] ?? ('HTTP ' . $http)), 'raw' => $cuerpo];
     }
 
     // ---------- CallMeBot (API gratuita de uso personal: solo envía al número que activó el apikey) ----------
@@ -184,7 +204,7 @@ class WhatsApp extends Modelo {
             return ['estado' => 'Duplicado', 'detalle' => 'Ya se había enviado este aviso.'];
         }
         $real = $this->modoReal();
-        $twilio = in_array($this->proveedor(), ['twilio', 'callmebot'], true);
+        $twilio = in_array($this->proveedor(), ['twilio', 'callmebot', 'bot'], true);
         if ($twilio && $interactivo) $texto = str_replace(['Toque *Ver horarios* y elija', 'Toque *'], ['Elija', 'Responda *'], $texto);
         $this->ejecutar("INSERT INTO notificaciones_whatsapp (id_cita, id_mascota, telefono, tipo, mensaje, estado, modo, clave_unica) VALUES (?,?,?,?,?, 'Pendiente', ?, ?)",
             [$ctx['id_cita'] ?? null, $ctx['id_mascota'] ?? null, $to, $tipo, $texto . ($twilio ? self::opcionesNumeradas($interactivo) : self::textoOpciones($interactivo)), $real ? 'real' : 'simulacion', $clave]);
@@ -193,6 +213,15 @@ class WhatsApp extends Modelo {
         if (!$real) {
             $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Simulado', fecha_envio = NOW(), respuesta = 'Modo simulación: configure WhatsApp Cloud API en Integraciones para enviar de verdad.' WHERE id_notificacion = ?", [$id]);
             return ['estado' => 'Simulado', 'detalle' => 'Mensaje registrado en modo simulación.', 'id' => $id];
+        }
+        if ($this->proveedor() === 'bot') {
+            $r = $this->llamarBot($to, $texto . self::opcionesNumeradas($interactivo));
+            if ($r['ok']) {
+                $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Enviado', wamid = ?, fecha_envio = NOW(), respuesta = ? WHERE id_notificacion = ?", [$r['wamid'], 'Bot de WhatsApp (QR)' . ($interactivo ? ' · opciones numeradas' : ''), $id]);
+                return ['estado' => 'Enviado', 'detalle' => 'Mensaje enviado por WhatsApp.', 'id' => $id];
+            }
+            $this->ejecutar("UPDATE notificaciones_whatsapp SET estado = 'Error', respuesta = ? WHERE id_notificacion = ?", [$r['error'], $id]);
+            return ['estado' => 'Error', 'detalle' => $r['error'], 'id' => $id];
         }
         if ($this->proveedor() === 'callmebot') {
             $r = $this->llamarCallMeBot($to, $texto . self::opcionesNumeradas($interactivo));
