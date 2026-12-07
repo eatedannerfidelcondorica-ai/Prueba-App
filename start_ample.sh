@@ -7,7 +7,7 @@ mkdir -p /srv/uploads/ia /srv/uploads/mascotas /srv/uploads/whatsapp /srv/sesion
 if [ ! -d "$DATA/clinica_veterinaria" ]; then rm -rf "$DATA"; SEED_DIR="$DATA" APP_DIR="$APP" sh /srv/dm/seed.sh; fi
 if ! mariadb-admin --socket=/tmp/mysql.sock ping >/dev/null 2>&1; then
   mariadbd --user=root --datadir="$DATA" --socket=/tmp/mysql.sock --bind-address=127.0.0.1 --port=3306 \
-    --skip-name-resolve --skip-log-bin --innodb-buffer-pool-size=64M --pid-file=/tmp/mysqld.pid \
+    --skip-name-resolve --skip-log-bin --innodb-buffer-pool-size=64M --innodb-log-file-size=8M --pid-file=/tmp/mysqld.pid \
     --log-error=/srv/mysqld.err --default-time-zone=-04:00 &
   i=0; until mariadb-admin --socket=/tmp/mysql.sock ping >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 120 ] && break; sleep 0.25; done
 fi
