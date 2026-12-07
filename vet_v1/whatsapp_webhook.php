@@ -34,6 +34,13 @@ if (isset($_POST['From']) && strpos((string)$_POST['From'], 'whatsapp:') === 0) 
     if (strpos($sidMsg, 'bot-') === 0) {
         $claveBot = (new Configuracion())->obtener('bot_secret');
         if ($claveBot === '' || !hash_equals($claveBot, (string)($_SERVER['HTTP_X_BOT_KEY'] ?? ''))) { http_response_code(403); echo 'Clave del bot incorrecta'; exit; }
+        // El bot va vinculado a un número que también es personal: solo se atienden los chats de propietarios registrados;
+        // los demás contactos no reciben respuesta automática ni se guardan.
+        $ult8 = substr(preg_replace('/\D+/', '', (string)$_POST['From']), -8);
+        $esProp = $db->prepare("SELECT COUNT(*) FROM propietarios pr JOIN personas p ON p.id_persona = pr.id_persona
+            WHERE pr.activo = 1 AND RIGHT(REPLACE(REPLACE(p.celular, ' ', ''), '-', ''), 8) = ?");
+        $esProp->execute([$ult8]);
+        if (!$esProp->fetchColumn()) { header('Content-Type: text/xml; charset=utf-8'); echo '<Response></Response>'; exit; }
     }
     $dup = $db->prepare("SELECT COUNT(*) FROM whatsapp_mensajes WHERE wamid = ?");
     $dup->execute([$sidMsg]);
