@@ -44,7 +44,7 @@ async function conectar() {
     }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    if (type !== 'notify' && type !== 'append') return;
     for (const m of messages) {
       try {
         if (!m.message || enviadosPorBot.has(m.key.id)) continue;
@@ -54,6 +54,8 @@ async function conectar() {
         const tel = jid.split('@')[0].split(':')[0];
         // Los mensajes propios solo se procesan en el chat "Tú" (mensajes a uno mismo), útil para probar con un solo celular
         if (m.key.fromMe && tel !== numero) continue;
+        if (type === 'append' && !m.key.fromMe) continue;
+        if (Number(m.messageTimestamp || 0) < Date.now() / 1000 - 120) continue; // ignora historial antiguo
         if (!/^\d{8,15}$/.test(tel)) continue;
         const msg = m.message.ephemeralMessage?.message || m.message;
         const texto = msg.conversation || msg.extendedTextMessage?.text
