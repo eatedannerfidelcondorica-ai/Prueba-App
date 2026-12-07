@@ -18,6 +18,7 @@ let qrActual = null;
 let estado = 'iniciando';
 let numero = null;
 const recientes = new Set();
+const enviadosPorBot = new Set(); // ids de lo que manda el bot, para no responderse a sí mismo
 
 async function conectar() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
@@ -46,11 +47,13 @@ async function conectar() {
     if (type !== 'notify') return;
     for (const m of messages) {
       try {
-        if (!m.message || m.key.fromMe) continue;
+        if (!m.message || enviadosPorBot.has(m.key.id)) continue;
         let jid = m.key.remoteJid || '';
         if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
         if (jid.endsWith('@lid')) jid = m.key.remoteJidAlt || m.key.senderPn || jid;
         const tel = jid.split('@')[0].split(':')[0];
+        // Los mensajes propios solo se procesan en el chat "Tú" (mensajes a uno mismo), útil para probar con un solo celular
+        if (m.key.fromMe && tel !== numero) continue;
         if (!/^\d{8,15}$/.test(tel)) continue;
         const msg = m.message.ephemeralMessage?.message || m.message;
         const texto = msg.conversation || msg.extendedTextMessage?.text
@@ -111,6 +114,7 @@ http.createServer(async (req, res) => {
       const [existe] = await sock.onWhatsApp(tel);
       if (!existe?.exists) return enviarJson(res, 404, { ok: false, error: 'El número +' + tel + ' no tiene WhatsApp.' });
       const r = await sock.sendMessage(existe.jid, { text: String(text).slice(0, 4000) });
+      if (r?.key?.id) { enviadosPorBot.add(r.key.id); if (enviadosPorBot.size > 1000) enviadosPorBot.clear(); }
       return enviarJson(res, 200, { ok: true, id: r?.key?.id || null });
     }
     res.writeHead(404); res.end();
