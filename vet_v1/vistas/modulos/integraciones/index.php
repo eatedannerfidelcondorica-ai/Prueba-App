@@ -20,9 +20,16 @@ $secreto = static function ($k) use ($v) {
                 <div class="form-section-title"><i class="fab fa-whatsapp"></i> WhatsApp</div>
                 <div class="mb-3"><label for="wa_proveedor">Proveedor de WhatsApp</label>
                     <select id="wa_proveedor" name="wa_proveedor" class="form-select">
-                        <option value="meta" <?= ($v['wa_proveedor'] ?? 'meta') !== 'twilio' ? 'selected' : '' ?>>Meta · WhatsApp Cloud API (botones interactivos)</option>
+                        <option value="meta" <?= !in_array($v['wa_proveedor'] ?? 'meta', ['twilio', 'callmebot'], true) ? 'selected' : '' ?>>Meta · WhatsApp Cloud API (botones interactivos)</option>
                         <option value="twilio" <?= ($v['wa_proveedor'] ?? '') === 'twilio' ? 'selected' : '' ?>>Twilio WhatsApp (opciones numeradas)</option>
+                        <option value="callmebot" <?= ($v['wa_proveedor'] ?? '') === 'callmebot' ? 'selected' : '' ?>>CallMeBot (gratis, solo al celular que activó el apikey)</option>
                     </select></div>
+                <div class="border rounded p-3 mb-3 bg-light">
+                    <div class="fw-semibold mb-2"><i class="fas fa-bell"></i> CallMeBot</div>
+                    <div class="mb-2"><label for="cmb_apikey">Apikey de CallMeBot <?= $secreto('cmb_apikey') ?></label><input id="cmb_apikey" name="cmb_apikey" type="password" class="form-control" autocomplete="off" placeholder="Pegue el apikey (vacío = conservar el actual)">
+                        <?php if (!empty($v['cmb_apikey'])): ?><div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="borrar_cmb_apikey" id="b4"><label class="form-check-label small" for="b4">Borrar apikey guardado</label></div><?php endif; ?></div>
+                    <small class="text-muted">Desde el WhatsApp del celular que recibirá los avisos, envíe <em>I allow callmebot to send me messages</em> al +34 610 08 67 05; el bot responde con el apikey. Solo envía mensajes a ese número y no recibe respuestas.</small>
+                </div>
                 <div class="border rounded p-3 mb-3 bg-light">
                     <div class="fw-semibold mb-2"><i class="fas fa-comment-dots"></i> Twilio</div>
                     <div class="row">
