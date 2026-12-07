@@ -7,7 +7,7 @@ $badgeWa = static function (string $e): string {
 <?= encabezado('Comunicación', 'Avisos WhatsApp', 'fab fa-whatsapp', 'Avisos automáticos al propietario: confirmación al reservar, recordatorio 1 día antes, reprogramación, cancelación y próximas vacunas.',
     botonPost('whatsapp_recordatorios', [], '<i class="fas fa-bell"></i> Enviar recordatorios ahora', 'btn btn-accento')) ?>
 <?php if (!$modoReal): ?>
-<div class="alert alert-info d-flex gap-2 align-items-start"><i class="fas fa-info-circle mt-1"></i><div><strong>Modo simulación.</strong> Los mensajes se generan y se guardan aquí, pero no salen a WhatsApp. <?= esAdmin() ? 'Configure el token y el Phone number ID en <a href="' . e(url('integraciones')) . '">Integraciones</a> para enviarlos de verdad.' : 'El administrador puede activarlo en Integraciones.' ?></div></div>
+<div class="alert alert-info d-flex gap-2 align-items-start"><i class="fas fa-info-circle mt-1"></i><div><strong>Modo simulación.</strong> Los mensajes se generan y se guardan aquí. Con el botón verde <i class="fab fa-whatsapp"></i> de cada mensaje se abre WhatsApp con el texto listo para enviarlo al propietario. <?= esAdmin() ? 'Configure el token y el Phone number ID en <a href="' . e(url('integraciones')) . '">Integraciones</a> para enviarlos de verdad.' : 'El administrador puede activarlo en Integraciones.' ?></div></div>
 <?php endif; ?>
 <div class="row g-3 mb-4">
     <?php foreach ([['Enviado', 'Enviados', 'fa-check-double', 'icon-green'], ['Simulado', 'Simulados', 'fa-flask', 'icon-blue'], ['Error', 'Con error', 'fa-exclamation-circle', 'icon-red']] as [$k, $l, $i, $c]): ?>
@@ -38,7 +38,7 @@ $badgeWa = static function (string $e): string {
                         <td><details><summary class="small"><?= e(mb_strimwidth(preg_replace('/[*_]/', '', str_replace("\n", ' ', $n['mensaje'])), 0, 70, '…')) ?></summary><div class="wa-bubble mt-2"><?= nl2br(e($n['mensaje'])) ?></div>
                             <?php if ($n['respuesta']): ?><small class="text-muted d-block mt-1"><?= e(mb_strimwidth($n['respuesta'], 0, 160, '…')) ?></small><?php endif; ?></details></td>
                         <td><?= $badgeWa($n['estado']) ?></td>
-                        <td class="text-end"><?php if ($n['estado'] === 'Error'): ?><?= botonPost('whatsapp_reintentar', ['id' => $n['id_notificacion']], '<i class="fas fa-redo"></i>', 'btn btn-sm btn-outline-warning', '', 'Reintentar') ?><?php endif; ?></td>
+                        <td class="text-end text-nowrap"><a class="btn btn-sm btn-success" target="_blank" rel="noopener" title="Abrir en WhatsApp y enviar" href="https://wa.me/<?= e($n['telefono']) ?>?text=<?= rawurlencode($n['mensaje']) ?>"><i class="fab fa-whatsapp"></i></a> <?php if ($n['estado'] === 'Error'): ?><?= botonPost('whatsapp_reintentar', ['id' => $n['id_notificacion']], '<i class="fas fa-redo"></i>', 'btn btn-sm btn-outline-warning', '', 'Reintentar') ?><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$notificaciones): ?><tr class="empty-row"><td colspan="6" class="empty-state"><i class="fab fa-whatsapp"></i> Todavía no hay mensajes. Agende una cita para ver la confirmación automática.</td></tr><?php endif; ?>
