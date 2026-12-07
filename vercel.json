@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/cron_web.php", "schedule": "0 13 * * *" }
+  ]
+}

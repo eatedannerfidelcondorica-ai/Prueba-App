@@ -9,6 +9,12 @@ class Configuracion extends Modelo {
         if (self::$cache === null) {
             self::$cache = [];
             foreach ($this->todos("SELECT clave, valor FROM configuracion") as $r) self::$cache[$r['clave']] = (string)$r['valor'];
+            // En un servidor (por ejemplo Vercel) los datos se pueden fijar con variables de entorno:
+            // DM_WA_TOKEN, DM_WA_PHONE_ID, DM_WA_MODO, DM_GEMINI_API_KEY, etc. Tienen prioridad sobre la base de datos.
+            foreach (array_keys(self::$cache) as $clave) {
+                $env = getenv('DM_' . strtoupper($clave));
+                if ($env !== false && $env !== '') self::$cache[$clave] = (string)$env;
+            }
         }
         return self::$cache;
     }
